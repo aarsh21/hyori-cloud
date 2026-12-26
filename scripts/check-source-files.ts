@@ -20,10 +20,9 @@ const violations = result.stdout
   .split("\0")
   .filter(
     (file) =>
-      file !== "" &&
-      existsSync(file) &&
       /\.(?:js|jsx|mjs|cjs)$/.test(file) &&
       !file.startsWith("tooling/fernando-lint/") &&
+      existsSync(file) &&
       !isGeneratedClockDriver(file),
   );
 
