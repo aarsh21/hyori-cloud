@@ -13,6 +13,7 @@ for (const captureFailures of [false, true]) {
     // SAFETY: The reporter consumes only these Page methods; this fake never captures a browser image.
     const page = {
       isClosed: () => false,
+      url: () => "https://cloud.example.test/",
       on() {},
       async screenshot() {
         screenshots += 1;
