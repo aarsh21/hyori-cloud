@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { nativeArtifactVersions, patchNativeFrame } from "./native-frame-patch.ts";
+import { expectSourceOrder, sourceIndex } from "./source-assertions.ts";
 
 const patches = "tooling/artcraft/patches/native-host-v3";
 
@@ -68,35 +69,38 @@ test("shared frame refuses missing intent prerequisites and never uses keyboard 
     "intent/job types first",
   );
   expect(authored.frame.toString()).not.toMatch(/KeyboardEvent|\.focus\(|\.run\("file\.save/);
-  expect(authored.frame.toString()).toContain("self.process_fences(app)?;");
-  expect(authored.frame.toString()).toContain("self.process_ack(app)?;");
-  expect(authored.frame.toString().indexOf("self.process_fences(app)?;")).toBeLessThan(
-    authored.frame.toString().indexOf("self.process_ack(app)?;"),
+  expectSourceOrder(
+    authored.frame.toString(),
+    "self.process_fences(app)?;",
+    "self.process_ack(app)?;",
   );
 });
 
 test("source ordering keeps pending raw input fenced until a nondiscarded UI pass before manual capture", async () => {
   const authored = await inputs();
   const source = authored.frame.toString();
-  const note = source.slice(source.indexOf("pub fn note_input"), source.indexOf("fn revision"));
+
+  const note = source.slice(
+    sourceIndex(source, "pub fn note_input"),
+    sourceIndex(source, "fn revision"),
+  );
+
   expect(note).toContain(
     "self.input_pending |= !raw.events.is_empty() || !raw.dropped_files.is_empty();",
   );
 
   const logic = source.slice(
-    source.indexOf("pub fn after_logic"),
-    source.indexOf("pub fn after_ui"),
+    sourceIndex(source, "pub fn after_logic"),
+    sourceIndex(source, "pub fn after_ui"),
   );
 
-  expect(logic.indexOf("if self.input_pending { return Ok(()) }")).toBeLessThan(
-    logic.indexOf("self.process_capture(app)"),
-  );
-  const ui = source.slice(source.indexOf("pub fn after_ui"));
-  expect(ui.indexOf("if ctx.will_discard() { return Ok(()) }")).toBeLessThan(
-    ui.indexOf("self.input_pending = false;"),
-  );
-  expect(ui.indexOf("self.input_pending = false;")).toBeLessThan(
-    ui.indexOf("self.process_capture(app)?;"),
+  expectSourceOrder(logic, "if self.input_pending { return Ok(()) }", "self.process_capture(app)");
+  const ui = source.slice(sourceIndex(source, "pub fn after_ui"));
+  expectSourceOrder(
+    ui,
+    "if ctx.will_discard() { return Ok(()) }",
+    "self.input_pending = false;",
+    "self.process_capture(app)?;",
   );
   expect(source).not.toContain("self.host_dirty |= model.is_some_and");
   expect(source).toContain("self.host_dirty |= !save_as && snapshot.identity.dirty;");
@@ -104,19 +108,19 @@ test("source ordering keeps pending raw input fenced until a nondiscarded UI pas
 
 test("document links open only http, https and mailto, in a new unrelated tab", async () => {
   const source = (await inputs()).frame.toString();
-  const allowed = source.slice(source.indexOf("fn allowed_url"));
+  const allowed = source.slice(sourceIndex(source, "fn allowed_url"));
 
   expect(allowed).toContain('"http" | "https" | "mailto"');
   expect(source).toContain('"noopener,noreferrer"');
 
   // Every pass strips OpenUrl before eframe sees it, including logic-only (hidden) ticks.
   const logic = source.slice(
-    source.indexOf("pub fn after_logic"),
-    source.indexOf("pub fn after_ui"),
+    sourceIndex(source, "pub fn after_logic"),
+    sourceIndex(source, "pub fn after_ui"),
   );
 
-  const ui = source.slice(source.indexOf("pub fn after_ui"));
+  const ui = source.slice(sourceIndex(source, "pub fn after_ui"));
 
   expect(logic).toContain("guard_urls(ctx);");
-  expect(ui.indexOf("guard_urls(ctx);")).toBeLessThan(ui.indexOf("ctx.will_discard()"));
+  expectSourceOrder(ui, "guard_urls(ctx);", "ctx.will_discard()");
 });

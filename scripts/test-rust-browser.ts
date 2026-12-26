@@ -1,7 +1,8 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright-core";
 import { createServer } from "node:net";
 import { createFrontHandler, serveHttp1, serveHttp2 } from "./browser-fixtures/front-proxy.ts";
@@ -334,13 +335,12 @@ try {
 
   // Uses this run's own disposable network, removed at once, as other workloads do on a shared host.
   if (only?.includes("download-network-change")) {
-    await runDownloadSoak(run, 40, () => {
+    await runDownloadSoak(run, 40, async () => {
       const name = `hyori-browser-probe-${crypto.randomUUID().slice(0, 8)}`;
 
-      setTimeout(() => {
-        spawnSync("docker", ["network", "create", name], { stdio: "ignore" });
-        spawnSync("docker", ["network", "rm", name], { stdio: "ignore" });
-      }, Math.random() * 500);
+      await delay(Math.random() * 500);
+      execFileSync("docker", ["network", "create", name]);
+      execFileSync("docker", ["network", "rm", name]);
     });
   }
 

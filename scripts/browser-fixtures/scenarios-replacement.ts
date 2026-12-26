@@ -582,39 +582,46 @@ async function reloadThroughDisturbance(page: Page) {
  * disturbed attempt recovers instead of failing: the reload that clears the error state tolerates
  * one churn abort, and the download runs once more. Only run when named, because it's slow.
  */
-export async function runDownloadSoak(run: CoreRun, attempts: number, disturb?: () => void) {
+export async function runDownloadSoak(
+  run: CoreRun,
+  attempts: number,
+  disturb?: () => Promise<void>,
+) {
   await run.report.scenario("Download soak", async () => {
     const { context, page } = await ownerPage(run);
     const name = "soak.bin";
     const path = await uploadTarget(run, page, name, 8 * MIB + 4096);
+    const expected = sha256(path);
     const results: { readonly at: number; readonly result: string }[] = [];
 
     for (let attempt = 0; attempt < attempts; attempt += 1) {
-      disturb?.();
+      const [probe, download] = await Promise.allSettled([disturb?.(), downloadRow(page, name)]);
+
+      if (probe.status === "rejected") {
+        results.push({ at: Date.now(), result: `disturbance failed: ${String(probe.reason)}` });
+        break;
+      }
+
+      if (download.status === "fulfilled") {
+        results.push({
+          at: Date.now(),
+          result: download.value === expected ? "ok" : "wrong digest",
+        });
+        continue;
+      }
+
+      // Retry only an interrupted download, never a completed one with the wrong bytes.
+      const reason = String(download.reason).slice(0, 60);
+      await reloadThroughDisturbance(page);
 
       try {
-        assert.equal(await downloadRow(page, name), sha256(path));
-        results.push({ at: Date.now(), result: "ok" });
-      } catch (error) {
-        results.push({ at: Date.now(), result: String(error).slice(0, 80) });
-        // A disturbed listing can leave its error state up, which isn't what's under test here.
-        await reloadThroughDisturbance(page);
-
-        // The disturbance is the fixture's own doing, so the recovered page takes the attempt once
-        // more, and the bite it recorded is answered in place. Only a download that stays broken
-        // after that is the product's to answer for.
-        try {
-          assert.equal(await downloadRow(page, name), sha256(path));
-          results[results.length - 1] = {
-            at: Date.now(),
-            result: `recovered: ${String(error).slice(0, 60)}`,
-          };
-        } catch (redoError) {
-          results.push({
-            at: Date.now(),
-            result: `still broken: ${String(redoError).slice(0, 60)}`,
-          });
-        }
+        assert.equal(await downloadRow(page, name), expected);
+        results.push({ at: Date.now(), result: `recovered: ${reason}` });
+      } catch (redoError) {
+        results.push({
+          at: Date.now(),
+          result: `still broken: ${reason} → ${String(redoError).slice(0, 60)}`,
+        });
       }
     }
 
@@ -622,7 +629,7 @@ export async function runDownloadSoak(run: CoreRun, attempts: number, disturb?: 
       "download soak results",
       results.filter(({ result }) => result !== "ok"),
     );
-    run.report.observe("download soak attempts", attempts);
+    run.report.observe("download soak attempts", results.length);
     await run.report.check("all downloads finish with their original bytes", () => {
       assert.ok(results.every(({ result }) => result === "ok" || result.startsWith("recovered")));
     });

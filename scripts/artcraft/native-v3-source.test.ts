@@ -10,6 +10,7 @@ import {
   nativeAuthoredInputs,
   readPinnedSource,
 } from "./native-v3-source.ts";
+import { sourceIndex } from "./source-assertions.ts";
 
 const inputs = z.object({ ARTCRAFT_TEST_INPUTS: z.string().optional() }).parse(process.env);
 
@@ -65,7 +66,9 @@ for (const app of nativeApps)
       const polished = nativePolishedApps.some((name) => name === app);
 
       expect(result.stages.slice(-2)).toEqual(
-        polished ? ["marks-removed", "hyori-host-polish"] : [result.stages.at(-2), "marks-removed"],
+        polished
+          ? ["marks-removed", "hyori-host-polish"]
+          : ["hyori-chrome-palette", "marks-removed"],
       );
 
       const ui = (path: string) => result.files.get(`crates/ui-egui/src/${path}`)!.toString();
@@ -88,10 +91,10 @@ for (const app of nativeApps)
         const after = result.files.get(printPath)!.toString();
 
         expect(after).toStartWith(
-          before.slice(0, before.indexOf('#[cfg(target_arch = "wasm32")]\nthread_local!')),
+          before.slice(0, sourceIndex(before, '#[cfg(target_arch = "wasm32")]\nthread_local!')),
         );
-        expect(after.slice(after.indexOf("#[cfg(test)]\nmod tests {"))).toBe(
-          before.slice(before.indexOf("#[cfg(test)]\nmod tests {")),
+        expect(after.slice(sourceIndex(after, "#[cfg(test)]\nmod tests {"))).toBe(
+          before.slice(sourceIndex(before, "#[cfg(test)]\nmod tests {")),
         );
         expect(after).toContain('wasm_bindgen(module = "/hyori-pdf-print.js")');
         expect(result.files.has("crates/ui-egui/hyori-pdf-print.js")).toBe(true);
