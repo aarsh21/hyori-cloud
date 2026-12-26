@@ -300,13 +300,4 @@ jobs:
             --ignore RUSTSEC-2026-0215 \
             --ignore RUSTSEC-2026-0543
       - name: Reject new JavaScript advisories in Bun's locked graph
-        # apps/web pins @babel/core 7.29.0: sourceMappingURL local-file read during builds.
-        # shadcn 4.23.0 -> @shadcn/registry 0.2.1 retains deepmerge 4.3.1:
-        # prototype poisoning in tooling. Both need deliberate tooling upgrades.
-        # eslint 10.14.0 and shadcn's ts-morph 26.0.0 retain minimatch 10.2.6:
-        # glob amplification DoS in development tooling. No severity-wide suppression.
-        run: |
-          bun audit \
-            --ignore GHSA-4x5r-pxfx-6jf8 \
-            --ignore GHSA-gcqx-w48m-w2h4 \
-            --ignore GHSA-g3hv-75wg-m249
+        run: bun audit

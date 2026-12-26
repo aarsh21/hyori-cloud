@@ -36,7 +36,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@babel/core": "7.29.0",
+    "@babel/core": "7.29.6",
     "@hyori-cloud/config": "workspace:*",
     "@rolldown/plugin-babel": "0.3.0",
     "@tanstack/react-router-devtools": "^1.167.2",
