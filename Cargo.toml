@@ -5,6 +5,11 @@ resolver = "2"
 [workspace.package]
 license = "AGPL-3.0-or-later"
 
+# Better Auth alpha.5 requires JWT 11. Pin upstream's RustCrypto upgrade before
+# the JWT 12 key-constructor change until Better Auth can use the released API.
+[patch.crates-io]
+jsonwebtoken = { git = "https://github.com/Keats/jsonwebtoken", rev = "13f7a0626a3c6c9d630fce110f25778f5182718a" }
+
 [profile.release]
 lto = "thin"
 strip = true

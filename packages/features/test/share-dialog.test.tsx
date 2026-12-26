@@ -532,6 +532,44 @@ describe("link settings", () => {
     await screen.findByRole("combobox", { name: "Anyone with the link can" });
   }
 
+  for (const dismiss of ["Cancel", "Link settings"]) {
+    test(`${dismiss} discards the draft before Copy link without changing a saved Editor link`, async () => {
+      const saved = { ...LINK, id: "saved", role: "editor" };
+
+      const api = shareApi({
+        "shares.list": () => ({ items: [saved] }),
+        "shares.create": () => {
+          api.handlers["shares.list"] = () => ({ items: [saved, LINK] });
+
+          return LINK;
+        },
+      });
+
+      renderDialog(api);
+      await openSettings();
+      await chooseRole("Anyone with the link can", "Editor");
+      fireEvent.change(screen.getByLabelText("Password (optional)"), {
+        target: { value: "discard this" },
+      });
+      await chooseRole("Expires", "7 days");
+      fireEvent.click(screen.getByRole("button", { name: dismiss }));
+
+      expect(api.callsTo("shares.create")).toHaveLength(0);
+      fireEvent.click(await screen.findByRole("button", { name: "Copy link" }));
+      await waitFor(() => expect(api.callsTo("shares.create")).toHaveLength(1));
+      expect(api.callsTo("shares.create")[0]?.input).toEqual({
+        itemId: ROOT_FILE.id,
+        role: "viewer",
+        public: true,
+        expiresAt: null,
+      });
+      expect(await screen.findByText("Anyone with the link · Viewer")).toBeTruthy();
+      expect(screen.getByText("Anyone with the link · Editor")).toBeTruthy();
+      expect(api.callsTo("shares.update")).toHaveLength(0);
+      expect(api.callsTo("shares.revoke")).toHaveLength(0);
+    });
+  }
+
   test("creates a link with a role, password, and expiry in one pass", async () => {
     const api = shareApi({
       "shares.create": () => {
