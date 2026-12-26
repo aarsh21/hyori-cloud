@@ -385,29 +385,31 @@ impl FilesService {
                     super::thumbnails::describe(tx, page, media_enabled, trash).await?;
                 let mut breadcrumbs = vec![];
                 if let Some(folder) = &folder {
-                    let mut ancestors = tx
-                        .query_all_raw(sql(
-                            "SELECT i.* FROM hyori_items i
+                    if !folder.ancestor_ids.is_empty() {
+                        let mut ancestors = tx
+                            .query_all_raw(sql(
+                                "SELECT i.* FROM hyori_items i
                      JOIN hyori_users u ON u.id=i.owner_id AND u.status='active'
                      WHERE i.id IN (SELECT jsonb_array_elements_text($1::jsonb))
                        AND i.trashed_at IS NULL LIMIT 64",
-                            vec![serde_json::json!(folder.ancestor_ids).into()],
-                        ))
-                        .await?
-                        .into_iter()
-                        .map(Item::from_row)
-                        .collect::<DomainResult<Vec<_>>>()?;
-                    policy::load_roles(tx, &actor, &mut ancestors).await?;
-                    for id in &folder.ancestor_ids {
-                        if let Some(item) = ancestors
-                            .iter()
-                            .find(|item| &item.id == id)
-                            .filter(|item| policy::access(item, &actor).can_download)
-                        {
-                            breadcrumbs.push(Breadcrumb {
-                                id: Id(item.id.clone()),
-                                name: crate::features::auth::api::Name(item.name.clone()),
-                            });
+                                vec![serde_json::json!(folder.ancestor_ids).into()],
+                            ))
+                            .await?
+                            .into_iter()
+                            .map(Item::from_row)
+                            .collect::<DomainResult<Vec<_>>>()?;
+                        policy::load_roles(tx, &actor, &mut ancestors).await?;
+                        for id in &folder.ancestor_ids {
+                            if let Some(item) = ancestors
+                                .iter()
+                                .find(|item| &item.id == id)
+                                .filter(|item| policy::access(item, &actor).can_download)
+                            {
+                                breadcrumbs.push(Breadcrumb {
+                                    id: Id(item.id.clone()),
+                                    name: crate::features::auth::api::Name(item.name.clone()),
+                                });
+                            }
                         }
                     }
                     breadcrumbs.push(Breadcrumb {

@@ -9,7 +9,7 @@
     ],
     "catalog": {
       "zod": "^4.5.4",
-      "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
+      "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
       "typescript": "^6.0.3",
       "varlock": "1.23.0",
       "next-themes": "^0.4.6",
@@ -79,21 +79,22 @@
     "@hyori-cloud/api": "workspace:*",
     "@hyori-cloud/client-sdk": "workspace:*",
     "@hyori-cloud/config": "workspace:*",
-    "@oxlint/plugins": "1.89.0",
+    "@oxlint/plugins": "1.91.0",
     "@types/bun": "1.4.4",
     "@types/node": "^26.4.1",
     "eslint-plugin-react-hooks": "7.1.1",
-    "oxlint": "1.89.0",
+    "oxlint": "1.91.0",
     "playwright-core": "1.64.1",
     "react-doctor": "0.9.22",
     "rolldown": "1.2.15",
     "typescript": "catalog:",
     "varlock": "catalog:",
     "vite": "catalog:",
-    "vite-plus": "1.4.0"
+    "vite-plus": "1.5.1"
   },
   "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0"
+    "minimatch": "11.0.27",
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1"
   },
   "packageManager": "bun@1.4.4"
 }

@@ -96,6 +96,27 @@ function controlledTask(name: string) {
 }
 
 describe("public vanilla upload queue with explicit task fakes", () => {
+  test("appending batches preserves prior snapshots and valid rows before a file error", () => {
+    const sdk = createClient();
+    sdk.uploads.start = ({ file }) => controlledTask(file.name).task;
+    const queue = createUploadQueue(sdk, { read: () => [], write: () => undefined });
+    queue.add([file("a"), file("b")], null);
+    const previous = queue.getEntries();
+
+    const invalid = Object.defineProperty(file(), "name", {
+      get() {
+        throw new Error("Unreadable file name");
+      },
+    });
+
+    expect(() => queue.add([file("c"), invalid], null)).toThrow("Unreadable file name");
+    queue.add([file("d"), file("e")], null);
+    expect(previous).toHaveLength(2);
+    expect(queue.getEntries().map((entry) => entry.intent.name)).toEqual(["a", "b", "c", "d", "e"]);
+    queue.dispose();
+    sdk.dispose();
+  });
+
   test("bounds concurrent admission and pumps queued files after a terminal transition", async () => {
     const sdk = createClient();
     const controlled: ReturnType<typeof controlledTask>[] = [];

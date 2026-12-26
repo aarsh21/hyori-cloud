@@ -64,15 +64,18 @@ async fn reclaim_scope(
         let mut rows = Vec::new();
         for class in [URGENT, REVISIT] {
             let limit = (BATCH - rows.len()) as i64;
-            if limit == 0 { break; }
+            // REVISIT excludes the unreclaimed superseded objects required by the editor pass.
+            if limit == 0 || (editors && class == REVISIT) { break; }
             rows.extend(tx.query_all_raw(sql(&format!("SELECT * FROM hyori_uploads u WHERE {class} AND cleanup_due<=now() AND (cleanup_until IS NULL OR cleanup_until<=now()) AND ($1::text IS NULL OR EXISTS(SELECT 1 FROM hyori_account_purge_uploads p WHERE p.user_id=$1 AND p.upload_id=u.id)) AND (NOT $2 OR (editor_superseded AND editor_reclaimed_at IS NULL)) ORDER BY cleanup_due,id LIMIT $3 FOR UPDATE SKIP LOCKED"),vec![user.clone().into(),editors.into(),limit.into()])).await?);
         }
         let mut uploads=Vec::new();
         for row in rows {
-            let upload=Upload::from_row(row)?;
+            let mut upload=Upload::from_row(row)?;
             // Starting means begin's reply may never have reached the process/client.
-            if upload.state == "starting" || (!matches!(upload.state.as_str(),"complete"|"aborted") && upload.expires_at<=chrono::Utc::now()) { upload.abort(tx).await?; }
-            let upload=Upload::get(tx,&upload.id).await?;
+            if upload.state == "starting" || (!matches!(upload.state.as_str(),"complete"|"aborted") && upload.expires_at<=chrono::Utc::now()) {
+                upload.abort(tx).await?;
+                upload=Upload::get(tx,&upload.id).await?;
+            }
             if !matches!(upload.state.as_str(),"complete"|"aborted") {
                 tx.execute_raw(sql("UPDATE hyori_uploads SET cleanup_due=expires_at WHERE id=$1",vec![upload.id.into()])).await?;
                 continue;
