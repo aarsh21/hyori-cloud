@@ -450,12 +450,18 @@ export function createUploadQueue(
     },
     add(files: readonly UploadFile[], parentId: string | null) {
       assertActive();
+      const waiting: UploadEntry[] = [];
 
-      for (const file of files) {
-        const id = `local-${++sequence}`;
-        const intent = Object.freeze({ kind: "new" as const, name: file.name });
-        entries = [...entries, { state: "waiting", id, file, parentId, intent }];
-        starts.set(id, () => sdkClient.uploads.start({ file, parentId }));
+      try {
+        for (const file of files) {
+          const id = `local-${++sequence}`;
+          const intent = Object.freeze({ kind: "new" as const, name: file.name });
+          waiting.push({ state: "waiting", id, file, parentId, intent });
+          starts.set(id, () => sdkClient.uploads.start({ file, parentId }));
+        }
+      } finally {
+        // Keep registered starts paired with their rows even if a file getter throws.
+        if (waiting.length) entries = entries.concat(waiting);
       }
 
       pump();
