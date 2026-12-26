@@ -6,6 +6,7 @@ import pins from "../../tooling/artcraft/manifest.json" with { type: "json" };
 import { readGitSourceArchive, sha256 } from "./evidence-bytes.ts";
 import { patchNativeMethods } from "./native-methods-patch.ts";
 import { patchWordNativeHookup } from "./word-native-hookup.ts";
+import { expectSourceOrder, sourceIndex } from "./source-assertions.ts";
 
 const inputs = z.object({ ARTCRAFT_TEST_INPUTS: z.string().optional() }).parse(process.env);
 const root = "tooling/artcraft/patches/native-host-v3";
@@ -62,8 +63,10 @@ test.skipIf(!inputs.ARTCRAFT_TEST_INPUTS)(
     expect(result.files.get("Cargo.lock")!.equals(original.get("Cargo.lock")!)).toBe(true);
     expect(result.files.get("Cargo.toml")!.equals(original.get("Cargo.toml")!)).toBe(true);
     const commands = result.files.get("crates/ui-egui/src/app/commands.rs")!.toString();
-    expect(commands.indexOf("native_host_begin_intent")).toBeLessThan(
-      commands.indexOf("// Web: saving and exporting become downloads."),
+    expectSourceOrder(
+      commands,
+      "native_host_begin_intent",
+      "// Web: saving and exporting become downloads.",
     );
     expect(commands).toContain("&options, native_save");
     // Browse is an explicit Save As entry point. A path is not enough to infer it:
@@ -71,28 +74,26 @@ test.skipIf(!inputs.ARTCRAFT_TEST_INPUTS)(
     const dialogs = result.files.get("crates/ui-egui/src/file_dialogs.rs")!.toString();
 
     const browse = dialogs.slice(
-      dialogs.indexOf("pub fn save_as_dialog"),
-      dialogs.indexOf("fn fail_save_as"),
+      sourceIndex(dialogs, "pub fn save_as_dialog"),
+      sourceIndex(dialogs, "fn fail_save_as"),
     );
 
     expect(browse).toContain("native_host_begin_intent(true, Some(name), None, None)");
-    expect(browse.indexOf("native_host_begin_intent")).toBeLessThan(
-      browse.indexOf("self.save_as(AfterSave::Nothing)"),
-    );
+    expectSourceOrder(browse, "native_host_begin_intent", "self.save_as(AfterSave::Nothing)");
     expect(commands).toContain('let save_as = id != "file.save";');
     const files = result.files.get("crates/ui-egui/src/app/files.rs")!.toString();
-    expect(files).toContain("Some(continuation)");
-    expect(files.indexOf("Some(continuation)")).toBeLessThan(
-      files.indexOf("let go = match choice"),
-    );
+    expectSourceOrder(files, "Some(continuation)", "let go = match choice");
     const web = result.files.get("apps/wordcraft-web/src/web.rs")!.toString();
     expect(web).not.toContain("crate::host::Bridge");
     expect(web).toContain("NATIVE_ARTIFACT_VERSION");
     expect(web).toContain(
       "clipboard_events_only(&mut raw.events, self.app.native_host_has_copied_format());",
     );
-    expect(web.indexOf("clipboard_events_only(&mut raw.events,")).toBeLessThan(
-      web.indexOf("host.note_input"),
+    expectSourceOrder(
+      web,
+      "clipboard_events_only(&mut raw.events,",
+      "host.note_input",
+      "self.app.raw_input_hook",
     );
     expect(web).toContain("paste && m.command && !m.shift");
     expect(web).toContain("Event::Paste(_) if formatting_paste => false");
@@ -100,7 +101,6 @@ test.skipIf(!inputs.ARTCRAFT_TEST_INPUTS)(
     expect(base.get("crates/ui-egui/src/app/native_host.rs")!.toString()).toContain(
       "self.canvas.focused && self.session.painter.is_some()",
     );
-    expect(web.indexOf("host.note_input")).toBeLessThan(web.indexOf("self.app.raw_input_hook"));
     expect(web).toContain("host.after_ui");
     expect(() => patchWordNativeHookup(result.files, adapter)).toThrow();
 

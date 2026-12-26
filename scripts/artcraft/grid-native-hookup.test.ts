@@ -6,6 +6,7 @@ import pins from "../../tooling/artcraft/manifest.json" with { type: "json" };
 import { readGitSourceArchive, sha256 } from "./evidence-bytes.ts";
 import { patchGridNativeHookup } from "./grid-native-hookup.ts";
 import { patchNativeMethods } from "./native-methods-patch.ts";
+import { expectSourceOrder } from "./source-assertions.ts";
 
 const inputs = z.object({ ARTCRAFT_TEST_GRID_ARCHIVE: z.string().optional() }).parse(process.env);
 const root = "tooling/artcraft/patches/native-host-v3/";
@@ -28,9 +29,11 @@ test("Grid authored adapter uses shared types, opaque clock owner and guarded pr
   const source = methods.toString();
   const jobSource = jobs.toString();
 
-  expect(
-    source.indexOf("reason == NativeHostSaveReason::Automatic && self.native_host_pending_input()"),
-  ).toBeLessThan(source.indexOf("self.settle_drafts()"));
+  expectSourceOrder(
+    source,
+    "reason == NativeHostSaveReason::Automatic && self.native_host_pending_input()",
+    "self.settle_drafts()",
+  );
   expect(source).toContain("std::sync::Arc::ptr_eq(&document.wb, &workbook)");
   expect(source).toContain('dialog.name != "saveChanges"');
   expect(source).toContain("self.synthetic_pending || !self.synthetic.is_empty()");
@@ -87,15 +90,6 @@ test.skipIf(!inputs.ARTCRAFT_TEST_GRID_ARCHIVE)(
 
     expect(web).toContain('NativeHostFrame::prepare("gridcraft", NATIVE_ARTIFACT_VERSION)');
 
-    for (const hook of [
-      "host.note_input(&self.app, raw)",
-      "host.before_logic(&mut self.app, ctx)",
-      "host.after_logic(&mut self.app, ctx)",
-      "host.after_ui(&mut self.app, ui.ctx())",
-      "NativeHostFrame::ready()",
-    ])
-      expect(web).toContain(hook);
-
     for (const path of [
       "crates/ui-egui/src/ribbon/title_bar.rs",
       "crates/ui-egui/src/backstage/options.rs",
@@ -106,25 +100,19 @@ test.skipIf(!inputs.ARTCRAFT_TEST_GRID_ARCHIVE)(
       expect(controls).toContain("app.toggle_autosave()");
     }
 
-    expect(web.indexOf("host.note_input(&self.app, raw)")).toBeLessThan(
-      web.indexOf("self.app.raw_input_hook(ctx, raw)"),
+    expectSourceOrder(web, "host.note_input(&self.app, raw)", "self.app.raw_input_hook(ctx, raw)");
+    expectSourceOrder(
+      web,
+      "host.before_logic(&mut self.app, ctx)",
+      "self.app.logic(ctx)",
+      "host.after_logic(&mut self.app, ctx)",
     );
-    expect(web.indexOf("host.before_logic(&mut self.app, ctx)")).toBeLessThan(
-      web.indexOf("self.app.logic(ctx)"),
-    );
-    expect(web.indexOf("host.after_logic(&mut self.app, ctx)")).toBeGreaterThan(
-      web.indexOf("self.app.logic(ctx)"),
-    );
-    expect(web.indexOf("host.after_ui(&mut self.app, ui.ctx())")).toBeGreaterThan(
-      web.indexOf("self.app.ui(ui)"),
-    );
-    expect(web.indexOf("NativeHostFrame::ready()")).toBeGreaterThan(web.indexOf(".await;"));
+    expectSourceOrder(web, "self.app.ui(ui)", "host.after_ui(&mut self.app, ui.ctx())");
+    expectSourceOrder(web, ".await;", "NativeHostFrame::ready()");
     expect(web).not.toMatch(/bridge\.sync|bridge\.connect|bridge\.post_ready|crate::host/);
     const commands = result.files.get("crates/ui-egui/src/app/commands.rs")!.toString();
 
-    expect(commands.indexOf("self.native_host_command(id, &params)")).toBeLessThan(
-      commands.indexOf("self.settle_drafts()?"),
-    );
+    expectSourceOrder(commands, "self.native_host_command(id, &params)", "self.settle_drafts()?");
     expect(commands).toContain("return self.export_pdf_with_picker(params)");
     expect(commands).toContain("self.deliver_pdf(r)");
     expect(result.files.get("crates/ui-egui/src/app/quit.rs")!.toString()).toContain(
@@ -144,7 +132,7 @@ test.skipIf(!inputs.ARTCRAFT_TEST_GRID_ARCHIVE)(
     );
 
     for (const [path, bytes] of stage) {
-      expect(sha256(bytes)).toBe(before.get(path));
+      expect(before.get(path)).toBe(sha256(bytes));
 
       if (!result.changes.some((change) => change.path === path))
         expect(result.files.get(path)).toEqual(bytes);

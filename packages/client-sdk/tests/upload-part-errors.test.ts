@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { createClient } from "@hyori-cloud/client-sdk";
 import { fakeAPI } from "#client-sdk-test/fake-api";
 
-// Runs every scheduled wait at once and reports how long the caller asked to wait.
+// Advance only when the timer fires, so scheduling a retry without awaiting it still fails.
 function skipWaits(onWait: (ms: number) => void) {
   const timer = globalThis.setTimeout;
 
@@ -16,9 +16,10 @@ function skipWaits(onWait: (ms: number) => void) {
   } = globalThis;
 
   return spyOn(scheduler, "setTimeout").mockImplementation((callback, ms, ...args) => {
-    onWait(Number(ms));
-
-    return timer(callback, 0, ...args);
+    return timer(() => {
+      onWait(Number(ms));
+      callback(...args);
+    }, 0);
   });
 }
 
@@ -133,6 +134,7 @@ test("an unstructured gateway timeout remains a retryable connection failure", a
 
 test("a restart lasting 3.5 seconds retries the same upload and exact part bytes automatically", async () => {
   const api = fakeAPI();
+  let clock = 0;
   let failedAt: number | null = null;
   const attempts: { at: number; uploadId: unknown; partNumber: unknown }[] = [];
   const bytes: string[] = [];
@@ -145,16 +147,16 @@ test("a restart lasting 3.5 seconds retries the same upload and exact part bytes
         // Lose the first acknowledgement after storage accepted it.
         if (failedAt === null) {
           await api.fetch(url, init);
-          failedAt = performance.now();
+          failedAt = clock;
           throw new TypeError("backend crashed after writing part");
         }
       } else {
         const rpc = await new Response(init?.body).json();
 
         if (rpc.operation === "uploads.part" && rpc.input.partNumber === 1) {
-          attempts.push({ at: performance.now(), ...rpc.input });
+          attempts.push({ at: clock, ...rpc.input });
 
-          if (failedAt !== null && performance.now() - failedAt < 3500)
+          if (failedAt !== null && clock - failedAt < 3500)
             return Response.json(
               { ok: false, error: { code: "service.unavailable", message: "Restarting" } },
               { status: 503 },
@@ -171,6 +173,10 @@ test("a restart lasting 3.5 seconds retries the same upload and exact part bytes
     file: new File(["1234567"], "report.txt"),
   });
 
+  const timers = skipWaits((ms) => {
+    clock += ms;
+  });
+
   try {
     await task.result;
     expect(api.beginCount).toBe(1);
@@ -178,9 +184,9 @@ test("a restart lasting 3.5 seconds retries the same upload and exact part bytes
     expect(attempts.map(({ uploadId, partNumber }) => ({ uploadId, partNumber }))).toEqual(
       Array.from({ length: 4 }, () => ({ uploadId: "upload_1", partNumber: 1 })),
     );
-    expect(attempts[1]!.at - attempts[0]!.at).toBeGreaterThanOrEqual(950);
-    expect(attempts[2]!.at - attempts[1]!.at).toBeGreaterThanOrEqual(1950);
-    expect(attempts[3]!.at - attempts[2]!.at).toBeGreaterThanOrEqual(3950);
+    expect(attempts[1]!.at - attempts[0]!.at).toBe(1000);
+    expect(attempts[2]!.at - attempts[1]!.at).toBe(2000);
+    expect(attempts[3]!.at - attempts[2]!.at).toBe(4000);
     expect(bytes).toEqual(["123", "123", "456", "7"]);
     expect(
       new TextDecoder().decode(
@@ -189,10 +195,11 @@ test("a restart lasting 3.5 seconds retries the same upload and exact part bytes
     ).toBe("1234567");
     expect(task.getSnapshot().uploadedBytes).toBe(7);
   } finally {
+    timers.mockRestore();
     task.dispose();
     client.dispose();
   }
-}, 12000);
+});
 
 test("an ongoing unavailable RPC exhausts the bounded retry budget without another begin", async () => {
   const api = fakeAPI();

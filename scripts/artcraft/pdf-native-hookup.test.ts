@@ -6,6 +6,7 @@ import pins from "../../tooling/artcraft/manifest.json" with { type: "json" };
 import { readGitSourceArchive, sha256 } from "./evidence-bytes.ts";
 import { patchPdfNativeHookup } from "./pdf-native-hookup.ts";
 import { patchNativeMethods } from "./native-methods-patch.ts";
+import { expectSourceOrder } from "./source-assertions.ts";
 
 const inputs = z.object({ ARTCRAFT_TEST_PDF_ARCHIVE: z.string().optional() }).parse(process.env);
 const root = "tooling/artcraft/patches/native-host-v3/";
@@ -29,16 +30,18 @@ test("PDF authored adapter keeps exact pre-apply guards and private cancellable 
   const jobSource = jobs.toString();
   const adapter = frame.toString();
 
-  expect(
-    source.indexOf("reason == NativeHostSaveReason::Automatic && self.native_host_pending_input()"),
-  ).toBeLessThan(source.indexOf("self.commit_typing_in(id)"));
+  expectSourceOrder(
+    source,
+    "reason == NativeHostSaveReason::Automatic && self.native_host_pending_input()",
+    "self.commit_typing_in(id)",
+  );
   expect(source).toContain("std::sync::Arc::ptr_eq(&document.bytes, &working)");
-  expect(source.indexOf("current.same_snapshot(snapshot.identity)")).toBeLessThan(
-    source.indexOf("self.session.mark_saved(id"),
+  expectSourceOrder(
+    source,
+    "current.same_snapshot(snapshot.identity)",
+    "self.session.mark_saved(id",
   );
-  expect(source.indexOf("!(snapshot.guard)(self)")).toBeLessThan(
-    source.indexOf("self.session.mark_saved(id"),
-  );
+  expectSourceOrder(source, "!(snapshot.guard)(self)", "self.session.mark_saved(id");
   expect(source).toContain("self.session.check_save(id, &bytes)");
   expect(source).not.toMatch(/KeyboardEvent|\.focus\(|wrapping_add/);
   expect(jobSource).toContain("job.intent_id == intent_id && job.document_id == document_id");
@@ -49,17 +52,21 @@ test("PDF authored adapter keeps exact pre-apply guards and private cancellable 
   expect(jobSource).not.toMatch(/mark_saved|\.dirty\s*=|postMessage|hostSerialized/);
   expect(adapter).toContain("impl NativeHostAdapter for PdfCraftApp");
   expect(adapter).toContain("native_host: Option<NativeHostFrame>");
-  expect(adapter.indexOf("host.note_input(&self.app, raw)")).toBeLessThan(
-    adapter.indexOf("eframe::App::raw_input_hook(&mut self.app, ctx, raw)"),
+  expectSourceOrder(
+    adapter,
+    "host.note_input(&self.app, raw)",
+    "eframe::App::raw_input_hook(&mut self.app, ctx, raw)",
   );
-  expect(adapter.indexOf("host.before_logic(&mut self.app, ctx)")).toBeLessThan(
-    adapter.indexOf("eframe::App::logic(&mut self.app, ctx, frame)"),
+  expectSourceOrder(
+    adapter,
+    "host.before_logic(&mut self.app, ctx)",
+    "eframe::App::logic(&mut self.app, ctx, frame)",
+    "host.after_logic(&mut self.app, ctx)",
   );
-  expect(adapter.indexOf("host.after_logic(&mut self.app, ctx)")).toBeGreaterThan(
-    adapter.indexOf("eframe::App::logic(&mut self.app, ctx, frame)"),
-  );
-  expect(adapter.indexOf("host.after_ui(&mut self.app, ui.ctx())")).toBeGreaterThan(
-    adapter.indexOf("eframe::App::ui(&mut self.app, ui, frame)"),
+  expectSourceOrder(
+    adapter,
+    "eframe::App::ui(&mut self.app, ui, frame)",
+    "host.after_ui(&mut self.app, ui.ctx())",
   );
   expect(adapter).toContain("eframe::App::save(&mut self.app, storage)");
   expect(adapter).not.toMatch(/wrapping_add|postMessage|KeyboardEvent|NativeHostClock/);
@@ -104,24 +111,23 @@ test.skipIf(!inputs.ARTCRAFT_TEST_PDF_ARCHIVE)(
     expect(web).not.toMatch(
       /mod host\s*\{|bridge\.listen|bridge\.save_fn|bridge\.post_ready|host::Bridge/,
     );
-    expect(web.indexOf("NativeHostFrame::ready()")).toBeGreaterThan(web.indexOf(".await;"));
+    expectSourceOrder(web, ".await;", "NativeHostFrame::ready()");
     expect(web).toContain("if let Some(url) = None::<String> { // Hyori: no `?file=` URL intake");
     expect(web).not.toContain('query_param("file")');
     expect(web).toContain("warn_before_unload(app.unsaved_flag.clone())");
     const save = result.files.get("crates/ui-egui/src/editing/save.rs")!.toString();
 
-    expect(
-      save.indexOf("return self.native_host_save_then(index, target, Box::new(after))"),
-    ).toBeLessThan(save.indexOf("!self.commit_typing_in(id)"));
-    expect(
-      save.indexOf("return self.native_host_save_then(index, target, Box::new(after))"),
-    ).toBeLessThan(save.indexOf("self.session.mark_saved(id"));
+    const saveThen = "return self.native_host_save_then(index, target, Box::new(after))";
+    expectSourceOrder(save, saveThen, "!self.commit_typing_in(id)");
+    expectSourceOrder(save, saveThen, "self.session.mark_saved(id");
     const files = result.files.get("crates/ui-egui/src/app/files.rs")!.toString();
 
     expect(files).toContain("self.native_host_cancel_open(&p.bytes)");
     expect(files).toContain("self.native_host_password_opened(&native_host_source)");
-    expect(files.indexOf("let native_host_source = p.bytes.clone()")).toBeLessThan(
-      files.indexOf("match self.try_open(&p.name, p.path, p.bytes, Some(&pw), p.activate)"),
+    expectSourceOrder(
+      files,
+      "let native_host_source = p.bytes.clone()",
+      "match self.try_open(&p.name, p.path, p.bytes, Some(&pw), p.activate)",
     );
     expect(result.files.get("crates/ui-egui/src/workflows/export_ui.rs")).toEqual(
       original.get("crates/ui-egui/src/workflows/export_ui.rs"),
@@ -134,7 +140,7 @@ test.skipIf(!inputs.ARTCRAFT_TEST_PDF_ARCHIVE)(
     );
 
     for (const [path, bytes] of stage) {
-      expect(sha256(bytes)).toBe(before.get(path));
+      expect(before.get(path)).toBe(sha256(bytes));
 
       if (!result.changes.some((change) => change.path === path))
         expect(result.files.get(path)).toEqual(bytes);

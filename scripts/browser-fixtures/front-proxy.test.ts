@@ -151,7 +151,7 @@ describe("the editor bundle route", () => {
     expect(reply.headers.get("x-content-type-options")).toBe("nosniff");
     expect(reply.headers.get("x-frame-options")).toBe("SAMEORIGIN");
     expect(reply.headers.get("content-security-policy")).toBe(
-      `frame-ancestors 'self'; object-src 'none'; base-uri 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-${sha256("start();")}'; style-src 'self' 'sha256-${sha256("body{}")}'`,
+      `sandbox allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads; default-src 'self'; connect-src 'self'; img-src 'self' blob: data:; frame-src 'self' blob:; form-action 'none'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-${sha256("start();")}'; style-src 'self' 'sha256-${sha256("body{}")}'`,
     );
     expect(reply.headers.get("cache-control")).toBe("no-cache");
     expect(reply.headers.get("content-type")).toStartWith("text/html");

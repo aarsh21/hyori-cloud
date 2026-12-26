@@ -7,6 +7,7 @@ import { readGitSourceArchive, sha256 } from "./evidence-bytes.ts";
 import { patchNativeMethods } from "./native-methods-patch.ts";
 import { patchDeckCraft } from "./deckcraft-patch.ts";
 import { patchDeckNativeHookup } from "./deck-native-hookup.ts";
+import { expectSourceOrder } from "./source-assertions.ts";
 
 const inputs = z.object({ ARTCRAFT_TEST_INPUTS: z.string().optional() }).parse(process.env);
 const root = "tooling/artcraft/patches/native-host-v3";
@@ -70,26 +71,22 @@ test.skipIf(!inputs.ARTCRAFT_TEST_INPUTS)(
     expect(files).toContain("let options = extra.clone();");
     expect(files).toContain("native_host_serialize_options(document, name, reason, &options)");
     const dialogs = result.files.get("crates/ui-egui/src/dialogs/body.rs")!.toString();
-    expect(dialogs.indexOf("native_host_close_after_save")).toBeLessThan(
-      dialogs.indexOf("app.save();"),
-    );
+    expectSourceOrder(dialogs, "native_host_close_after_save", "app.save();");
     const web = result.files.get("apps/deckcraft-web/src/web.rs")!.toString();
     expect(web).not.toContain("host::Bridge");
     expect(web).toContain("clipboard_events_only(&mut raw.events, false);");
-    expect(web.indexOf("clipboard_events_only(&mut raw.events,")).toBeLessThan(
-      web.indexOf("host.note_input"),
+    expectSourceOrder(
+      web,
+      "clipboard_events_only(&mut raw.events,",
+      "host.note_input",
+      "std::mem::take(&mut raw.dropped_files)",
     );
     expect(web).toContain("paste && m.command && !m.shift");
-    expect(web.indexOf("host.note_input")).toBeLessThan(
-      web.indexOf("std::mem::take(&mut raw.dropped_files)"),
-    );
     expect(web).toContain("host.after_logic");
     expect(web).toContain("host.after_ui");
     const keys = result.files.get("crates/ui-egui/src/app/keys.rs")!.toString();
     expect(keys).toContain("self.native_host_intents.is_some() && self.session.painter.is_some()");
-    expect(keys.indexOf("let painter_paste")).toBeGreaterThan(
-      keys.indexOf("if self.backstage.is_some()"),
-    );
+    expectSourceOrder(keys, "if self.backstage.is_some()", "let painter_paste");
     expect(keys).toContain('self.session.execute("format.painterApply", &json!({}))');
 
     for (const path of [
