@@ -272,8 +272,7 @@ jobs:
         # aws-sdk-s3 =1.157.0 retains its hyper 0.14 storage client: h2 0.3.27,
         # rustls 0.21.12 and rustls-webpki 0.101.7. Keep the storage network private;
         # these seven IDs remain open pending an SDK upgrade, especially for TLS storage.
-        # Better Auth =1.0.0-alpha.5 -> jsonwebtoken 11.1.0 retains crypto-bigint 0.5.5
-        # and rsa 0.9.10. Hyori uses opaque sessions; an auth upgrade is separate work.
+        # Optional sqlx-mysql retains rsa 0.9.10 in Cargo.lock; Hyori uses PostgreSQL.
         # libsqlite3-sys 0.30.1 is retained by optional sqlx-sqlite 0.8.6 in Cargo.lock
         # (sea-orm =2.0.0-rc.37); cargo tree --target all finds no active SQLite path.
         # Better Auth's rust_icu_* 5.8.0 retains paste 1.0.15 (build-time macro),
@@ -294,7 +293,6 @@ jobs:
             --ignore RUSTSEC-2026-0099 \
             --ignore RUSTSEC-2026-0104 \
             --ignore RUSTSEC-2026-0382 \
-            --ignore RUSTSEC-2026-0387 \
             --ignore RUSTSEC-2023-0071 \
             --ignore RUSTSEC-2026-0459 \
             --ignore RUSTSEC-2024-0436 \
