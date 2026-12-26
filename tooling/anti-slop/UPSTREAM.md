@@ -8,7 +8,7 @@
 
 ## Runtime and policy
 
-The root exact `oxlint` and `@oxlint/plugins` versions match Vite+'s bundled 1.89.0 runtime. The upstream snapshot used 1.78.0; the copied RuleTester suites and actual Vite+ integration probes verify compatibility with the installed pair. Upgrade these packages together with Vite+, not independently.
+The root exact `oxlint` and `@oxlint/plugins` versions match Vite+'s bundled 1.91.0 runtime. The upstream snapshot used 1.78.0; the copied RuleTester suites and actual Vite+ integration probes verify compatibility with the installed pair. Upgrade these packages together with Vite+, not independently.
 
 `vite.config.ts` is the policy owner: all 18 generic rules, all five opt-in Effect rules (this project uses Effect v3), and native `oxc/no-accumulating-spread` are errors. `bun run lint:anti-slop` runs that same Vite+ lint configuration with warnings fatal. It is intentionally not a baseline or changed-lines-only scan. Existing diagnostics are failures requiring review, not authorization for concurrent product refactors.
 
