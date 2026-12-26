@@ -79,9 +79,9 @@ export function LinkShares({
   const [issued, setIssued] = useState<{ readonly id: string; readonly url: string } | null>(null);
   const issuedUrl = issued?.url ?? null;
 
-  // One click shares with the least access. Everything the settings offer applies to the next link
-  // created, then returns here, so the next click is plain again.
-  function resetSettings() {
+  // Copy link always creates a plain Viewer link, never a hidden settings draft.
+  function closeSettings() {
+    setSettingsOpen(false);
     setRole("viewer");
     setPassword("");
     setExpiry("none");
@@ -113,8 +113,7 @@ export function LinkShares({
       },
       {
         onSuccess(created) {
-          setSettingsOpen(false);
-          resetSettings();
+          closeSettings();
 
           if (created.url === null) return;
 
@@ -175,7 +174,7 @@ export function LinkShares({
             size="sm"
             variant="ghost"
             aria-expanded={settingsOpen}
-            onClick={() => setSettingsOpen(!settingsOpen)}
+            onClick={settingsOpen ? closeSettings : () => setSettingsOpen(true)}
           >
             Link settings
             <ChevronDown
@@ -248,7 +247,7 @@ export function LinkShares({
             later. Create a new link instead. Passwords need at least 8 characters.
           </FieldDescription>
           <Row className="justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => setSettingsOpen(false)}>
+            <Button type="button" variant="ghost" onClick={closeSettings}>
               Cancel
             </Button>
             <Button
